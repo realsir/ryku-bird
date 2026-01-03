@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>RykuBird</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    html,body {
+      height:100%;
+      margin:0;
+      padding:0;
+      font-family:'Orbitron', monospace;
+      background: linear-gradient(120deg, #f5f6fa 0%, #fdfbfb 100%);
+      overflow:hidden;
+    }
+
+    #flying-canvas {
+      position:fixed;
+      left:0;top:0;
+      width:100vw;height:100vh;
+      z-index:1;
+      pointer-events:none;
+    }
+
+    .mainbg {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      left: 0; right: 0; top: 0; bottom: 0;
+      z-index: 1;
+      object-fit: cover;
+      display: none;
+      opacity: 0;
+      transition: opacity 0.8s;
+      pointer-events: none;
+    }
+    .mainbg.active { display:block; opacity:1; }
+
+    .centered {
+      position:absolute;
+      left:0; right:0; top:0; bottom:0;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      z-index:2;
+    }
+
+    .fadein {
+      animation: fadeIn 1s cubic-bezier(.39,.58,.57,1) 0.4s both;
+    }
+    @keyframes fadeIn {
+      from { opacity:0; transform:translateY(30px); }
+      to   { opacity:1; transform:none; }
+    }
+
+    .button {
+      margin-top: 24px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff;
+      border:none;
+      border-radius: 50px;
+      font-size:1.2rem;
+      font-weight: 700;
+      padding:16px 48px;
+      font-family:'Orbitron', monospace;
+      cursor:pointer;
+      box-shadow:
+        0 8px 32px rgba(102, 126, 234, 0.4),
+        0 4px 16px rgba(118, 75, 162, 0.3),
+        inset 0 1px 0 rgba(255,255,255,0.3);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      outline:none;
+      position: relative;
+      overflow: hidden;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .button::before {
+      content: '';
+      position:absolute;
+      top:0; left:-100%;
+      width:100%; height:100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+      transition:left 0.5s;
+    }
+    .button:hover {
+      transform: translateY(-4px);
+      box-shadow:
+        0 16px 48px rgba(102, 126, 234, 0.6),
+        0 8px 24px rgba(118, 75, 162, 0.5),
+        inset 0 1px 0 rgba(255,255,255,0.4);
+      background: linear-gradient(135deg, #5a67d8 0%, #6b46c1 100%);
+    }
+    .button:hover::before { left:100%; }
+    .button:active { transform: translateY(-2px); }
+
+    .panel {
+      min-width:300px;
+      max-width:90vw;
+      background:rgba(249,249,249,0.96);
+      border-radius:22px;
+      box-shadow:0 6px 24px 0 rgba(40,40,70,0.11);
+      padding:36px 32px 30px 32px;
+      margin:0 auto;
+      font-size:1.1rem;
+      color:#1e2127;
+      text-align:left;
+      backdrop-filter:blur(1.6px);
+      position:relative;
+      z-index:20;
+      display:flex;
+      flex-direction:column;
+      align-items:flex-start;
+      animation: fadeIn 1s cubic-bezier(.39,.58,.57,1) both;
+      margin-top:36px;
+    }
+    .panel-title {
+      font-size:1.45rem;
+      font-weight:900;
+      margin-bottom:10px;
+      letter-spacing: 1px;
+    }
+    .panel ul {
+      margin:0 0 17px 0;
+      padding-left:19px;
+    }
+    .panel .note {
+      font-size:0.96rem;
+      color:#555;
+      margin-bottom:18px;
+      margin-top:4px;
+    }
+    .start-btn-panel {
+      align-self:center;
+      font-size:1.13rem;
+      margin-top:10px;
+      padding:14px 42px;
+    }
+
+    #gamearea {
+      display:none;
+      position:absolute;
+      top:0; left:0;
+      width:100vw; height:100vh;
+      overflow:hidden;
+      z-index:10;
+      touch-action:none;
+    }
+
+    #score {
+      position:absolute;
+      top:24px; right:34px;
+      font-size:1.2rem;
+      background: rgba(31,31,33,0.82);
+      color:#fff;
+      padding:7px 22px 7px 16px;
+      border-radius:16px;
+      z-index:30;
+      box-shadow:0 2px 8px rgba(0,0,0,0.08);
+      opacity:0;
+      pointer-events:none;
+      transition: opacity .4s;
+      font-weight:700;
+      letter-spacing:0.02em;
+      font-family:'Orbitron', monospace;
+    }
+    #score.active { opacity:1; }
+
+    #gameover {
+      position:absolute;
+      left:0; top:0; right:0; bottom:0;
+      z-index:200;
+      display:none;
+      justify-content:center;
+      align-items:center;
+      background: rgba(249,252,252,0.78);
+    }
+    .gameover-panel {
+      background:#fff;
+      border-radius:22px;
+      box-shadow:0 4px 22px 0 rgba(70,70,100,0.11);
+      padding:38px 32px 30px 32px;
+      min-width:260px;
+      text-align:center;
+      animation: fadeIn 0.5s cubic-bezier(.39,.58,.57,1) both;
+    }
+    #restartbtn {
+      margin-top:18px;
+      font-size:1.15rem;
+      padding:13px 44px;
+      border-radius:50px;
+    }
+
+    .character-select-title {
+      font-size:0.9rem;
+      font-weight:700;
+      margin-top:6px;
+      margin-bottom:8px;
+      letter-spacing:0.08em;
+      text-transform:uppercase;
+      color:#4b4f60;
+    }
+    .character-grid {
+      display:flex;
+      gap:14px;
+      flex-wrap:wrap;
+      justify-content:flex-start;
+      margin-bottom:10px;
+    }
+    .char-option {
+      position:relative;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      font-size:0.78rem;
+    }
+    .char-option input {
+      display:none;
+    }
+    .char-thumb {
+      width:64px;
+      height:64px;
+      border-radius:18px;
+      background:#eef1ff;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      box-shadow:0 2px 8px rgba(60,72,120,0.18);
+      border:2px solid transparent;
+      cursor:pointer;
+      transition:transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+    }
+    .char-thumb img {
+      width:52px;
+      height:52px;
+      object-fit:contain;
+      image-rendering:pixelated;
+    }
+    .char-option input:checked + .char-thumb {
+      border-color:#667eea;
+      box-shadow:0 0 0 2px rgba(102,126,234,0.35);
+      transform:translateY(-3px);
+    }
+    .char-name {
+      margin-top:4px;
+      color:#444;
+      letter-spacing:0.06em;
+      text-transform:uppercase;
+    }
+
+    @media(max-width:600px){
+      .panel, .gameover-panel {
+        padding: 28px 7vw 18px 7vw;
+      }
+      #score { right:12px; top:11px; }
+      .button { padding:14px 40px; font-size:1.1rem; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="flying-canvas"></canvas>
+
+  <div id="splash" class="centered">
+    <div style="font-size:3.5rem; font-weight:900; color:#667eea; margin-bottom:20px; letter-spacing:2px;" class="fadein">RykuBird</div>
+    <button id="startSplash" class="button fadein" style="animation-delay:0.7s;">Start Game</button>
+  </div>
+
+  <img id="bgmain" class="mainbg" src="fon.png" alt="Background">
+
+  <div id="panelWrap" class="centered" style="display:none;">
+    <div class="panel">
+      <div class="panel-title">Welcome to RykuBird!</div>
+      <ul>
+        <li>Fly between pipes and score!</li>
+        <li>How many score can you get?</li>
+      </ul>
+
+      <div class="character-select-title">Choose your bird</div>
+      <div class="character-grid">
+        <label class="char-option">
+          <input type="radio" name="char" value="main.png" checked>
+          <div class="char-thumb">
+            <img src="main.png" alt="Bird 1">
+          </div>
+          <div class="char-name">Classic</div>
+        </label>
+        <label class="char-option">
+          <input type="radio" name="char" value="main-2.png">
+          <div class="char-thumb">
+            <img src="main-2.png" alt="Bird 2">
+          </div>
+          <div class="char-name">STRONG</div>
+        </label>
+        <label class="char-option">
+          <input type="radio" name="char" value="main-3.png">
+          <div class="char-thumb">
+            <img src="main-3.png" alt="Bird 3">
+          </div>
+          <div class="char-name">SAD</div>
+        </label>
+        <label class="char-option">
+          <input type="radio" name="char" value="main-4.png">
+          <div class="char-thumb">
+            <img src="main-4.png" alt="Bird 4">
+          </div>
+          <div class="char-name">SAD 2</div>
+        </label>
+      </div>
+
+      <div class="note">This website is made by <a href="https://x.com/realsirandrew" target="_blank">realsir</a> specially for Raiku Community.</div>
+      <button id="startGame" class="button start-btn-panel">Start</button>
+    </div>
+  </div>
+
+  <div id="gamearea">
+    <canvas id="gcvs"></canvas>
+    <div id="score"><span style="font-weight:900;">Score: </span><span id="score_val">0</span></div>
+  </div>
+
+  <div id="gameover">
+    <div class="gameover-panel">
+      <div style="font-size:1.3rem;font-weight:900;margin-bottom:17px;letter-spacing:1px;">Game Over!</div>
+      <div style="font-size:1.07rem;">Collected <span id="finalscore">0</span> Score</div>
+      <button id="restartbtn" class="button">Restart</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const flyingCanvas = document.getElementById('flying-canvas');
+  let flyingImg = new Image(); flyingImg.src = "2.png";
+  let flyingActive = true, flyingCount=36, flyingImages=[], fw=0, fh=0, fdpr=1;
+
+  function resizeFlying() {
+    fw = window.innerWidth; fh = window.innerHeight;
+    fdpr = window.devicePixelRatio || 1;
+    flyingCanvas.width = fw * fdpr; flyingCanvas.height = fh * fdpr;
+    flyingCanvas.style.width = fw+"px"; flyingCanvas.style.height = fh+"px";
+  }
+  function random(min,max){return min+Math.random()*(max-min);}
+  function initFlying() {
+    flyingImages = [];
+    for(let i=0;i<flyingCount;++i)
+      flyingImages.push({
+        x:random(0,fw),y:random(0,fh),vx:random(-0.22,0.22),vy:random(-0.12,0.18),
+        s:random(0.14,0.32)*Math.min(fw,fh),rot:random(0,2*Math.PI),va:random(-0.008,0.008)
+      });
+  }
+  function animateFlying(){
+    if(!flyingActive) return;
+    let ctx = flyingCanvas.getContext('2d');
+    ctx.setTransform(fdpr,0,0,fdpr,0,0); ctx.clearRect(0,0,fw,fh);
+    for(let f of flyingImages){
+      f.x+=f.vx; f.y+=f.vy; f.rot+=f.va;
+      f.x+=Math.sin((f.rot+f.y)*0.05)*0.19;
+      f.y+=Math.cos((f.rot+f.x)*0.025)*0.08;
+      if(f.x>fw+f.s)f.x=-f.s;
+      if(f.x<-f.s)f.x=fw+f.s;
+      if(f.y>fh+f.s)f.y=-f.s;
+      if(f.y<-f.s)f.y=fh+f.s;
+      if(flyingImg.complete){
+        ctx.save();
+        ctx.translate(f.x,f.y);
+        ctx.rotate(f.rot);
+        ctx.globalAlpha=0.92;
+        ctx.drawImage(flyingImg,-f.s/2,-f.s/2,f.s,f.s);
+        ctx.restore();
+      }
+    }
+    requestAnimationFrame(animateFlying);
+  }
+
+  const splash = document.getElementById('splash');
+  const panelWrap = document.getElementById('panelWrap');
+  const bgmain = document.getElementById('bgmain');
+  const gamearea = document.getElementById('gamearea');
+  const gcvs = document.getElementById('gcvs');
+  const scoreBox = document.getElementById('score');
+  const scoreVal = document.getElementById('score_val');
+  const gameOver = document.getElementById('gameover');
+  const finalScore = document.getElementById('finalscore');
+  const restartBtn = document.getElementById('restartbtn');
+
+  let selectedSpritePath = "main.png";
+  let mainImg = null, bgImg = null;
+
+  let w=0, h=0, dpr=1, ctx=null;
+  let gameState = 0;
+  let score = 0;
+
+  const BIRD_W = 56, BIRD_H = 56;
+  const GRAVITY = 0.39;
+  const JUMP = -7.8;
+  const PIPE_W = 90;
+  const PIPE_GAP = 198;
+  const PIPE_DIST = 290;
+  const PIPE_SPEED = 3.85;
+
+  let bird = null;
+  let pipes = [];
+
+  function fitCanvas(){
+    w = window.innerWidth;
+    h = window.innerHeight;
+    dpr = window.devicePixelRatio || 1;
+    gcvs.width = w*dpr; gcvs.height = h*dpr;
+    gcvs.style.width = w+'px'; gcvs.style.height = h+'px';
+    ctx = gcvs.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  function startGame(){
+    fitCanvas();
+    gameState = 1;
+    bird = {
+      x: Math.max(100, 0.16*w),
+      y: h/2,
+      vy: 0,
+      rot: 0,
+      alive:true
+    };
+    pipes = [];
+    score = 0;
+    scoreVal.textContent = 0;
+    scoreBox.classList.add('active');
+    gamearea.style.display="block";
+    gameOver.style.display="none";
+    bgmain.classList.remove('active');
+    let firstX = w+340;
+    for(let i=0;i<4;++i) genPipe(firstX+i*PIPE_DIST);
+    requestAnimationFrame(frame);
+  }
+
+  function genPipe(x){
+    let minTop = 80;
+    let maxBot = h-80-PIPE_GAP;
+    let gapY = Math.floor(Math.random()*(maxBot-minTop))+minTop;
+    pipes.push({
+      x: x,
+      gapY: gapY,
+      passed: false,
+    });
+  }
+
+  function updateGame(){
+    bird.vy += GRAVITY;
+    bird.y += bird.vy;
+    bird.rot = Math.atan2(bird.vy,36);
+
+    if(bird.y < -BIRD_H/2) {
+      bird.y = -BIRD_H/2; bird.vy = 0;
+    }
+    if(bird.y > h-BIRD_H/2) {
+      bird.y = h-BIRD_H/2;
+      bird.alive=false;
+      gameState = 2;
+      setTimeout(()=>endGame(), 400);
+      return;
+    }
+
+    for(let i=0;i<pipes.length;++i){
+      let p = pipes[i];
+      if(
+        bird.x+BIRD_W/2 > p.x && bird.x-BIRD_W/2 < p.x+PIPE_W
+      ){
+        if(bird.y-BIRD_H/2 < p.gapY
+        || bird.y+BIRD_H/2 > p.gapY+PIPE_GAP
+        ){
+          bird.alive = false;
+          gameState = 2;
+          setTimeout(()=>endGame(), 350);
+          return;
+        }
+      }
+      if(!p.passed && p.x + PIPE_W < bird.x){
+        p.passed = true;
+        score++;
+        scoreVal.textContent = score;
+      }
+    }
+
+    for(let i=0;i<pipes.length;++i) pipes[i].x -= PIPE_SPEED;
+    while(pipes.length>0 && pipes[0].x < -PIPE_W-80) pipes.shift();
+    let lastPipe = pipes[pipes.length-1];
+    if(lastPipe && lastPipe.x < w-PIPE_DIST-30){
+      genPipe(lastPipe.x+PIPE_DIST);
+    }
+  }
+
+  function drawGame(){
+    ctx.clearRect(0,0,w,h);
+
+    if(bgImg && bgImg.complete){
+      const arImg = bgImg.width / bgImg.height;
+      const arCan = w / h;
+      let dw, dh, dx, dy;
+      if(arCan > arImg){
+        dw = w;
+        dh = w / arImg;
+        dx = 0;
+        dy = (h - dh) / 2;
+      } else {
+        dh = h;
+        dw = h * arImg;
+        dx = (w - dw) / 2;
+        dy = 0;
+      }
+      ctx.drawImage(bgImg, dx, dy, dw, dh);
+    } else {
+      ctx.fillStyle="#a8d7f8";
+      ctx.fillRect(0,0,w,h);
+    }
+
+    for(let p of pipes){
+      ctx.save();
+      ctx.fillStyle="#83B75C";
+      ctx.fillRect(p.x, 0, PIPE_W, p.gapY);
+      ctx.strokeStyle="#487B2A";
+      ctx.lineWidth=4;
+      ctx.strokeRect(p.x, 0, PIPE_W, p.gapY);
+
+      ctx.fillStyle="#6AAC55";
+      ctx.fillRect(p.x, p.gapY+PIPE_GAP, PIPE_W, h-(p.gapY+PIPE_GAP));
+      ctx.strokeStyle="#345825";
+      ctx.lineWidth=4;
+      ctx.strokeRect(p.x, p.gapY+PIPE_GAP, PIPE_W, h-(p.gapY+PIPE_GAP));
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(bird.x, bird.y);
+    ctx.rotate(bird.rot);
+    if(mainImg && mainImg.complete){
+      ctx.drawImage(mainImg, -BIRD_W/2, -BIRD_H/2, BIRD_W, BIRD_H);
+    } else {
+      ctx.fillStyle="#EF6EB2";
+      ctx.beginPath();
+      ctx.ellipse(0,0,BIRD_W/2,BIRD_H/2,0,0,2*Math.PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function endGame(){
+    scoreBox.classList.remove('active');
+    gamearea.style.display='none';
+    finalScore.textContent = score;
+    bgmain.classList.add('active');
+    gameOver.style.display="flex";
+  }
+
+  function frame(){
+    if(gameState!==1) return;
+    updateGame();
+    drawGame();
+    requestAnimationFrame(frame);
+  }
+
+  function doJump(){
+    if(gameState!==1) return;
+    if(!bird.alive) return;
+    bird.vy = JUMP;
+  }
+
+  window.addEventListener('keydown',function(e){
+    if(gameState!==1) return;
+    if(e.code==="Space" || e.code ==="ArrowUp") {
+      doJump();
+      e.preventDefault();
+    }
+  });
+  gcvs.addEventListener('pointerdown', function(e){
+    doJump();
+  });
+  gcvs.oncontextmenu = e=>e.preventDefault();
+
+  window.addEventListener('DOMContentLoaded',()=>{
+    resizeFlying();initFlying();animateFlying();
+
+    bgImg = new Image(); bgImg.src = "fon.png";
+    mainImg = new Image(); mainImg.src = selectedSpritePath;
+
+    fitCanvas();
+    splash.style.display = 'flex';
+    panelWrap.style.display = 'none';
+    flyingActive = true;
+    flyingCanvas.style.display = 'block';
+    bgmain.classList.remove('active');
+    gamearea.style.display='none';
+    scoreBox.classList.remove('active');
+    gameOver.style.display = 'none';
+
+    document.getElementById('startSplash').onclick = function() {
+      splash.style.display = 'none';
+      flyingActive = false;
+      flyingCanvas.style.display = 'none';
+      bgmain.classList.add('active');
+      setTimeout(()=>panelWrap.style.display='flex', 120);
+    };
+
+    const charRadios = document.querySelectorAll('input[name="char"]');
+    charRadios.forEach(r=>{
+      r.addEventListener('change', ()=>{
+        if(r.checked){
+          selectedSpritePath = r.value;
+          mainImg = new Image();
+          mainImg.src = selectedSpritePath;
+        }
+      });
+    });
+
+    document.getElementById('startGame').onclick = function() {
+      panelWrap.style.transition = 'opacity 0.7s';
+      panelWrap.style.opacity = 0;
+      setTimeout(()=>{
+        panelWrap.style.display = 'none';
+        mainImg = new Image();
+        mainImg.src = selectedSpritePath;
+        startGame();
+      },660);
+    };
+
+    restartBtn.onclick = function() {
+      gameOver.style.display = 'none';
+      bgmain.classList.remove('active');
+      mainImg = new Image();
+      mainImg.src = selectedSpritePath;
+      startGame();
+    };
+
+    window.addEventListener("resize",()=>{ fitCanvas(); });
+  });
+
+})();
+</script>
+</body>
+</html>
+<script>window.scrollTo(0, 0); setTimeout(function() { window.scrollTo(0, 0); },200)</script>
